@@ -473,6 +473,26 @@ describe("review module", () => {
       expect(deps.input.client.session.prompt).not.toHaveBeenCalled();
     });
 
+    it("marks review as attempted when prompt guard blocks duplicate", async () => {
+      const deps = makeDeps();
+      const recentMessages = [
+        { role: "user", info: { role: "user", createdAt: new Date().toISOString() }, parts: [{ type: "text", text: "All tracked tasks are marked complete." }] },
+      ];
+      (deps.input.client.session.messages as any).mockResolvedValue({ data: recentMessages, error: undefined });
+      const s = createSession();
+      s.lastReviewAt = 0;
+      deps.sessions.set("test", s);
+
+      const { triggerReview } = createReviewModule(deps);
+      await triggerReview("test");
+
+      // PATCH behavior: a guard-blocked duplicate still counts as an attempt so
+      // the cooldown engages — otherwise the todo poller re-fires every cycle
+      expect(deps.input.client.session.prompt).not.toHaveBeenCalled();
+      expect(s.reviewFired).toBe(true);
+      expect(s.lastReviewAt).toBeGreaterThan(0);
+    });
+
     it("shows toast when showToasts is true", async () => {
       const deps = makeDeps();
       deps.config.showToasts = true;

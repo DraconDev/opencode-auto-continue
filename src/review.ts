@@ -127,6 +127,10 @@ export function createReviewModule(deps: ReviewDeps) {
       const isDuplicate = await shouldBlockPrompt(sessionId, messageText, input, log);
       if (isDuplicate) {
         log('prompt guard blocked duplicate review, skipping');
+        // PATCH: 判定为重复说明同样的 review 最近已送达，视为一次有效尝试并记录，
+        // 否则冷却永不生效，todo-poller 每个轮询周期（30s）都会重试并刷 toast
+        s.reviewFired = true;
+        s.lastReviewAt = Date.now();
         return;
       }
 
