@@ -285,7 +285,7 @@ export function createReviewModule(deps: ReviewDeps) {
           await new Promise(r => setTimeout(r, 2000));
           // Check session is idle before sending prompt
           try {
-            const statusResult = await input.client.session.status({});
+            const statusResult = await input.client.session.status({ query: { directory: input.directory || "" } });
             const statusData = statusResult.data as Record<string, { type: string }>;
             if (statusData[sessionId]?.type !== "idle") {
               log('session not idle after compaction, queueing continue for later:', sessionId);
