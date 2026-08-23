@@ -79,7 +79,16 @@ export function createRecoveryModule(deps: RecoveryDeps) {
     try {
       const statusResult = await input.client.session.status({ query: { directory: input.directory || "" } });
       const statusData = statusResult.data as Record<string, { type: string }>;
-      return statusData[sessionId]?.type === "idle";
+      // session.status only reports ACTIVE sessions; after abort the session
+      // vanishes from the map, so absence == idle (not an error).
+      if (!statusData || Object.keys(statusData).length === 0) {
+        return true;
+      }
+      const t = statusData?.[sessionId]?.type;
+      if (t === undefined) {
+        return true;
+      }
+      return t === "idle";
     } catch (e) {
       log('status check before immediate continue failed, assuming idle:', e);
       return true;
@@ -224,9 +233,13 @@ export function createRecoveryModule(deps: RecoveryDeps) {
           try {
             const pollResult = await input.client.session.status({ query: { directory: input.directory || "" } });
             const pollData = pollResult.data as Record<string, { type: string }>;
-            const pollStatus = pollData[sessionId];
-            if (pollStatus?.type === "idle") {
+            if (!pollData || Object.keys(pollData).length === 0) {
               isIdle = true;
+            } else {
+              const pollStatus = pollData[sessionId];
+              if (pollStatus?.type === "idle" || pollStatus === undefined) {
+                isIdle = true;
+              }
             }
             statusFailures = 0;
           } catch (e) {
@@ -404,7 +417,33 @@ export function createRecoveryModule(deps: RecoveryDeps) {
           ]);
           if (sendContinueTimerId !== undefined) clearTimeout(sendContinueTimerId);
         } else {
-          log('queued continue remains pending until session becomes idle:', sessionId);
+          // PATCH: 会话未立即空闲时轮询等待（最多10次×1s），确认空闲后补发排队的 continue。
+          // 采用调度式轮询而非阻塞式等待：阻塞会长期持有 recoveryInProgress/aborting，
+          // 吞掉期间的 session.idle 事件并跳过后续恢复，因此改为定时回调补发。
+          const sendQueuedContinue = deps.sendContinue;
+          let pollAttempts = 0;
+          const pollUntilIdle = (): void => {
+            if (isDisposed()) return;
+            if (pollAttempts >= 10) {
+              log('queued continue remains pending until session becomes idle:', sessionId);
+              return;
+            }
+            pollAttempts++;
+            setTimeout(() => {
+              void Promise.resolve()
+                .then(async () => {
+                  if (isDisposed()) return;
+                  if (await isSessionIdle(sessionId)) {
+                    log('session became idle after retry, sending queued continue for:', sessionId);
+                    await sendQueuedContinue(sessionId);
+                  } else {
+                    pollUntilIdle();
+                  }
+                })
+                .catch((e) => log('queued continue polling failed:', e));
+            }, 1000);
+          };
+          pollUntilIdle();
         }
       }
       s.backoffAttempts = 0;
