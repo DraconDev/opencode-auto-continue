@@ -1,5 +1,6 @@
 import { existsSync, writeFileSync, renameSync, mkdirSync, readFileSync, unlinkSync } from "fs";
-import { join } from "path";
+import { dirname, join } from "path";
+import { fileURLToPath } from "node:url";
 import type { PluginConfig } from "./config.js";
 import type { SessionState } from "./session-state.js";
 import { getTokenCount } from "./session-state.js";
@@ -25,7 +26,9 @@ let _pluginVersion: string | null = null;
 function getPluginVersion(): string {
   if (_pluginVersion !== null) return _pluginVersion;
   try {
-    const pkgPath = join(process.env.HOME || "/tmp", ".config", "opencode", "plugins", "node_modules", "opencode-auto-continue", "package.json");
+    // PATCH: 从模块自身位置定位 package.json（dist/../package.json），兼容任意安装布局；
+    // 原实现硬编码旧版全局安装路径，npm 包形态下永远读到 "unknown"
+    const pkgPath = join(dirname(fileURLToPath(import.meta.url)), "..", "package.json");
     const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
     _pluginVersion = pkg.version as string;
   } catch {
