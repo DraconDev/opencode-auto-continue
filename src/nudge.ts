@@ -8,7 +8,7 @@ import type { TodoMdReader } from "./todo-md-reader.js";
 
 export interface NudgeDeps {
   config: Pick<PluginConfig, 
-    "nudgeEnabled" | "nudgeIdleDelayMs" | "nudgeMaxSubmits" | 
+    "nudgeEnabled" | "nudgeOnNaturalStop" | "nudgeIdleDelayMs" | "nudgeMaxSubmits" | 
     "nudgeMessage" | "nudgeCooldownMs" | "includeTodoContext" | 
     "showToasts" | "todoMdPath">;
   sessions: Map<string, SessionState>;
@@ -162,6 +162,13 @@ export function createNudgeModule(deps: NudgeDeps) {
     if (statusType === "busy" || statusType === "retry") {
       log("nudge skipped - session is not idle, scheduling retry", { sessionId, statusType });
       scheduleNudgeRetry(sessionId, knownTodos);
+      return;
+    }
+
+    // PATCH: 模型自然收尾（reason=stop）说明它在正常等待用户输入，不是中断；
+    // 此时即使有 pending todo 也不得注入 nudge。nudgeOnNaturalStop=true 可恢复旧行为。
+    if (!config.nudgeOnNaturalStop && s.lastFinishReason === "stop") {
+      log("nudge skipped - last turn finished naturally (reason=stop), waiting for user:", sessionId);
       return;
     }
 

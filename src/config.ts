@@ -29,6 +29,7 @@ export interface PluginConfig {
   reviewCooldownMs: number;
   showToasts: boolean;
   nudgeEnabled: boolean;
+  nudgeOnNaturalStop: boolean;
   nudgeIdleDelayMs: number;
   nudgeMaxSubmits: number;
   nudgeMessage: string;
@@ -167,6 +168,7 @@ export const DEFAULT_CONFIG: PluginConfig = {
   reviewCooldownMs: 60000,
   showToasts: true,
   nudgeEnabled: true,
+  nudgeOnNaturalStop: false, // PATCH: 默认不在自然收尾后注入 nudge，避免打断等待用户的会话
   nudgeIdleDelayMs: 0,
   nudgeMaxSubmits: 10,
   nudgeMessage: "You have {pending} unfinished task(s): {todoList}. Continue working on them and mark each as completed when done. **You must use the TodoWrite tool to create todos for any new work you discover before starting it** — do not do untracked work. Do not ask for permission — act autonomously.{todoMdInstruction}",

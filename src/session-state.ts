@@ -100,6 +100,12 @@ export interface SessionState {
   hasOpenTodos: boolean;
   lastKnownTodos: Array<{ id: string; content?: string; title?: string; status: string }>;
 
+  // === Step-Finish Reason & Truncation Tracking (message-handlers.ts, session-handlers.ts) ===
+  lastFinishReason: string;
+  possibleTruncation: boolean;
+  truncationDetectedAt: number;
+
+
   // === Concurrency Guard (recovery.ts) ===
   recoveryInProgress: boolean;
 
@@ -227,6 +233,12 @@ export function createSession(): SessionState {
     nudgePaused: false,
     hasOpenTodos: false,
     lastKnownTodos: [],
+
+    // Step-Finish Reason & Truncation Tracking
+    lastFinishReason: '',
+    possibleTruncation: false,
+    truncationDetectedAt: 0,
+
 
     // Concurrency Guard
     recoveryInProgress: false,

@@ -397,6 +397,20 @@ export async function handleSessionIdle(ctx: HandlerContext, sid: string): Promi
     return;
   }
 
+  // PATCH: 检测到截断（reason=length/unknown）后 idle，直接发送短续跑消息恢复输出，
+  // 跳过本轮 stop-condition 检查
+  if (s.possibleTruncation && !s.aborting && !s.userCancelled) {
+    const sinceDetect = Date.now() - (s.truncationDetectedAt || 0);
+    log('idle after possible truncation, sending continue to resume output:', sid, 'sinceDetect(ms)=', sinceDetect);
+    s.possibleTruncation = false;
+    s.needsContinue = true;
+    s.continueMessageText = config.shortContinueMessage;
+    await review.sendContinue(sid);
+    writeStatusFile(sid);
+    await ctx.refreshRealTokens(sid);
+    return;
+  }
+
   // Poll todos before deciding nudge
   await todoPoller.pollAndProcess(sid);
 

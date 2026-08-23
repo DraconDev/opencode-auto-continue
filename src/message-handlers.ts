@@ -248,6 +248,18 @@ export async function handleMessagePartUpdated(
     }
 
     // Extract actual tokens from step-finish parts
+    if (partType === "step-finish") {
+      const finishReason = part?.reason;
+      s.lastFinishReason = finishReason ?? ""; // PATCH: 记录收尾原因，供 nudge 区分自然停止与中断
+      log('step-finish reason diagnostic: reason =', JSON.stringify(finishReason), 'cost =', part?.cost, 'session:', sid);
+      if (finishReason === "unknown" || finishReason === "length") {
+        s.possibleTruncation = true;
+        s.truncationDetectedAt = Date.now();
+        log('possible truncation detected (reason=' + finishReason + '), will check on idle:', sid);
+      } else if (finishReason === "tool-calls" || finishReason === "stop") {
+        s.possibleTruncation = false;
+      }
+    }
     if (partType === "step-finish" && part?.tokens) {
       const stepTokens = part.tokens;
       const totalStepTokens = (stepTokens.input || 0) + (stepTokens.output || 0) + (stepTokens.reasoning || 0);
