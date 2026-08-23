@@ -77,7 +77,7 @@ export function createRecoveryModule(deps: RecoveryDeps) {
 
   async function isSessionIdle(sessionId: string): Promise<boolean> {
     try {
-      const statusResult = await input.client.session.status({});
+      const statusResult = await input.client.session.status({ query: { directory: input.directory || "" } });
       const statusData = statusResult.data as Record<string, { type: string }>;
       return statusData[sessionId]?.type === "idle";
     } catch (e) {
@@ -160,7 +160,7 @@ export function createRecoveryModule(deps: RecoveryDeps) {
     writeStatusFile(sessionId);
 
     try {
-      const statusResult = await input.client.session.status({});
+      const statusResult = await input.client.session.status({ query: { directory: input.directory || "" } });
       const statusData = statusResult.data as Record<string, { type: string }>;
       const sessionStatus = statusData[sessionId];
 
@@ -222,7 +222,7 @@ export function createRecoveryModule(deps: RecoveryDeps) {
         while (!isIdle && Date.now() - startTime < config.abortPollMaxTimeMs && statusFailures < config.abortPollMaxFailures) {
           await new Promise(r => setTimeout(r, config.abortPollIntervalMs));
           try {
-            const pollResult = await input.client.session.status({});
+            const pollResult = await input.client.session.status({ query: { directory: input.directory || "" } });
             const pollData = pollResult.data as Record<string, { type: string }>;
             const pollStatus = pollData[sessionId];
             if (pollStatus?.type === "idle") {

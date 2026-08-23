@@ -41,7 +41,7 @@ export function createNudgeModule(deps: NudgeDeps) {
 
   async function getSessionStatusType(sessionId: string): Promise<string | null> {
     try {
-      const statusResult = await input.client.session.status({});
+      const statusResult = await input.client.session.status({ query: { directory: input.directory || "" } });
       const statusData = statusResult.data as Record<string, { type: string }>;
       return statusData[sessionId]?.type || null;
     } catch (e) {
