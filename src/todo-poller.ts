@@ -20,6 +20,13 @@ export interface TodoPollerDeps {
 const MIN_POLL_INTERVAL_MS = 5000;
 const TODO_EVENT_FRESH_MS = 10000;
 
+function todoSnapshot(todos: Todo[]): string {
+  return todos
+    .map((t) => `${t.id}:${t.status}`)
+    .sort()
+    .join(",");
+}
+
 /**
  * Create the todo poller module. Periodically fetches the latest todo
  * state from the OpenCode API when event-driven updates are stale.
@@ -57,10 +64,13 @@ export function createTodoPoller(deps: TodoPollerDeps) {
     });
 
     if (allCompleted && s.reviewFired) {
-      const now = Date.now();
-      const inCooldown = s.lastReviewAt > 0 && (now - s.lastReviewAt) < config.reviewCooldownMs;
-      if (!inCooldown) {
-        log("todo poll: all completed with stale reviewFired flag, resetting:", sessionId);
+      // Re-arm ONLY when the todo set actually changed since the last review
+      // fired; resetting on cooldown expiry caused an infinite review loop
+      // whenever todos stayed in a terminal all-completed state.
+      const snap = todoSnapshot(todos);
+      if (snap !== s.lastReviewTodoSnapshot) {
+        log("todo poll: todos changed since last review, re-arming review:", sessionId);
+        s.lastReviewTodoSnapshot = snap;
         s.reviewFired = false;
       }
     }
@@ -77,6 +87,7 @@ export function createTodoPoller(deps: TodoPollerDeps) {
         });
       } else {
         log("todo poll detected all completed, triggering review:", sessionId);
+        s.lastReviewTodoSnapshot = todoSnapshot(todos);
         if (config.opportunisticCompactAfterReview && deps.maybeOpportunisticCompact) {
           if (getTokenCount(s) >= config.opportunisticCompactAtTokens) {
             deps.maybeOpportunisticCompact(sessionId, "post-review").catch((e: unknown) => log("opportunistic compact post-review failed:", e));

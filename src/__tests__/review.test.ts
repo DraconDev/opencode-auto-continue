@@ -498,6 +498,17 @@ describe("review module", () => {
 
       expect(deps.forceCompact).toHaveBeenCalledWith("test");
     });
+
+    it("single-flight: concurrent triggerReview calls send exactly one prompt", async () => {
+      const deps = makeDeps();
+      const s = createSession();
+      deps.sessions.set("test", s);
+
+      const { triggerReview } = createReviewModule(deps);
+      await Promise.all([triggerReview("test"), triggerReview("test"), triggerReview("test")]);
+
+      expect(deps.input.client.session.prompt).toHaveBeenCalledTimes(1);
+    });
   });
 });
 
