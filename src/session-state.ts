@@ -123,6 +123,8 @@ export interface SessionState {
   reviewRetryTimer: ReturnType<typeof setTimeout> | null;
   lastReviewAt: number;
   reviewCount: number;
+  /** id:status pairs at the time the last review fired — re-arm only when this changes. */
+  lastReviewTodoSnapshot: string;
 
   // === Message Tracking (index.ts) ===
   lastUserMessageId: string;
@@ -251,6 +253,7 @@ export function createSession(): SessionState {
     reviewRetryTimer: null,
     lastReviewAt: 0,
     reviewCount: 0,
+    lastReviewTodoSnapshot: '',
 
     // Message Tracking
     lastUserMessageId: '',

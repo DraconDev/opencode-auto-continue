@@ -59,6 +59,13 @@ export function createReviewModule(deps: ReviewDeps) {
 
     log('triggering review for session:', sessionId);
 
+    // Single-flight claim BEFORE any await: marking fired only after the send
+    // lets concurrent callers all read reviewFired=false and fire duplicate
+    // reviews in the same tick. On failure the catch below rolls the claim
+    // back so a retry remains possible.
+    s.reviewFired = true;
+    s.lastReviewAt = Date.now();
+
     try {
       // Show toast if enabled
       if (config.showToasts) {
@@ -151,7 +158,7 @@ export function createReviewModule(deps: ReviewDeps) {
       log('review sent successfully (count:', s.reviewCount, ')');
     } catch (e: any) {
       log('review failed:', e);
-      // FIX 9: Reset reviewFired on failure so it can retry
+      // Roll back the early claim so a retry remains possible
       s.reviewFired = false;
       log('reviewFired reset to false for retry:', sessionId);
       if (isTokenLimitError(e)) {
