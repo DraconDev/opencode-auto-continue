@@ -27,6 +27,7 @@ import { createTestRunner } from "./test-runner.js";
 import { createTodoPoller } from "./todo-poller.js";
 import { createTodoMdReader } from "./todo-md-reader.js";
 import { getSessionTokens, getDbLastError, closeDb, warmupSqlite } from "./tokens.js";
+import { withModel, resolveSessionModel } from "./session-model.js";
 import { type HandlerContext, handleEvent, handleSystemTransform, handleSessionCompacting, handleCompactionAutocontinue } from "./event-handlers.js";
 
 import type { Todo } from "./session-state.js";
@@ -216,16 +217,15 @@ export async function sendCustomPrompt(
       };
     }
 
+    const customModel = await resolveSessionModel(sessionId, input, state, log);
     await input.client.session.prompt({
       path: { id: sessionId },
       query: { directory: input.directory || "" },
-      body: {
-        parts: [{
-          type: "text",
-          text: messageText,
-          synthetic: true,
-        }],
-      },
+      body: withModel(customModel, [{
+        type: "text",
+        text: messageText,
+        synthetic: true,
+      }]),
     });
 
     if (state) {

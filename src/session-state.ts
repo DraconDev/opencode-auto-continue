@@ -128,6 +128,20 @@ export interface SessionState {
   lastUserMessageId: string;
   sentMessageAt: number;
 
+  // === Session Model Tracking (session-model.ts) ===
+  // Last model seen on this session's assistant messages. Used to preserve the
+  // interrupted model across plugin-injected prompts (continue/nudge/review...).
+  lastProviderID: string;
+  lastModelID: string;
+  // Negative-cache timestamp so a failing model lookup (e.g. fresh session)
+  // isn't retried on every injection within TTL.
+  modelLookupFailedAt: number;
+
+  // === Provider Error Retry (session-handlers.ts) ===
+  // Consecutive retryable provider errors since last real output / user message.
+  consecutiveProviderErrors: number;
+  lastProviderErrorAt: number;
+
   // === Recovery Intent (recovery.ts) ===
   lastFileEdited: string;
   lastToolCall: string;
@@ -255,6 +269,15 @@ export function createSession(): SessionState {
     // Message Tracking
     lastUserMessageId: '',
     sentMessageAt: 0,
+
+    // Session Model Tracking
+    lastProviderID: '',
+    lastModelID: '',
+    modelLookupFailedAt: 0,
+
+    // Provider Error Retry
+    consecutiveProviderErrors: 0,
+    lastProviderErrorAt: 0,
 
     // Recovery Intent
     lastFileEdited: '',

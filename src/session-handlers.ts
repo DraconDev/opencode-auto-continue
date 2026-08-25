@@ -11,6 +11,8 @@ import {
   isPlanContent,
   parseTokensFromError,
   estimateTokens,
+  formatMessage,
+  todoMdInstruction,
 } from "./shared.js";
 import { safeUnref } from "./typed-helpers.js";
 import type {
@@ -21,6 +23,9 @@ import { formatDangerousBlocklist } from "./dangerous-commands.js";
 import type { HandlerContext } from "./handler-context.js";
 
 const DANGEROUS_CMD_FALLBACK_MS = 30000;
+
+/** Max consecutive retryable provider errors before auto-retry gives up. */
+const MAX_PROVIDER_ERROR_RETRIES = 3;
 
 // ─── session.created ───────────────────────────────────────────────────────────
 
@@ -155,9 +160,83 @@ export async function handleSessionError(ctx: HandlerContext, sid: string, e: Pl
         log('emergency compaction error:', e);
       });
     }
+  } else if (err && isRetryableProviderError(err)) {
+    // Retryable provider failure (e.g. "Upstream request failed: Endpoint is
+    // unavailable"). Queue a short continue so the session resumes on idle via
+    // the existing idle → sendContinue path, instead of sitting dead forever.
+    const s = sessions.get(sid);
+    if (s && !s.userCancelled && !s.aborting && !s.compacting && !s.hardCompactionInProgress) {
+      if (!s.needsContinue) {
+        const msg = config.shortContinueMessage.includes("{todoMdInstruction}")
+          ? formatMessage(config.shortContinueMessage, { todoMdInstruction: todoMdInstruction(config.todoMdPath) })
+          : config.shortContinueMessage;
+        s.continueMessageText = msg;
+      }
+      s.consecutiveProviderErrors++;
+      s.lastProviderErrorAt = Date.now();
+      if (s.consecutiveProviderErrors <= MAX_PROVIDER_ERROR_RETRIES) {
+        s.needsContinue = true;
+        log('retryable provider error auto-retry armed (#' + s.consecutiveProviderErrors + '/' + MAX_PROVIDER_ERROR_RETRIES + '):', sid, err?.name, err?.message);
+      } else {
+        // Cap reached — stop hammering a dead endpoint. Leave continue off so
+        // no further auto-retry; a real output or user message clears the streak.
+        s.needsContinue = false;
+        log('provider error auto-retry cap reached (' + s.consecutiveProviderErrors + '), giving up:', sid);
+        if (config.showToasts) {
+          try {
+            await input.client.tui.showToast({
+              query: { directory: input.directory || "" },
+              body: {
+                title: "Provider Error",
+                message: `Auto-retry exhausted after ${s.consecutiveProviderErrors} attempts. Send a message to resume.`,
+                variant: "error",
+              },
+            });
+          } catch (e) {
+            // ignore toast errors
+          }
+        }
+      }
+    }
   }
   clearTimer(sid);
   writeStatusFile(sid);
+}
+
+/**
+ * Merge an error's top-level fields with any nested `data` payload so both
+ * flat (`{name,message}`) and OpenCode's nested (`{name, data:{message,statusCode,isRetryable}}`)
+ * shapes can be classified uniformly.
+ */
+function errorData(err: unknown): Record<string, unknown> {
+  if (!err || typeof err !== "object") return {};
+  const rec = err as Record<string, unknown>;
+  const merged = { ...rec };
+  const nested = rec.data;
+  if (nested && typeof nested === "object") {
+    Object.assign(merged, nested as Record<string, unknown>);
+  }
+  return merged;
+}
+
+/**
+ * Decide whether a session.error is a transient provider fault we should retry.
+ * Skip non-retryable failures (auth, 4xx other than 408/429) and model/length
+ * errors that other paths already handle. Unrecognized errors default to retry,
+ * bounded by the caller's consecutive-error cap.
+ */
+export function isRetryableProviderError(err: unknown): boolean {
+  const d = errorData(err);
+  const name = typeof d.name === "string" ? d.name : "";
+  if (name === "ProviderAuthError" || name === "MessageAbortedError" || name === "MessageOutputLengthError") {
+    return false;
+  }
+  if (d.isRetryable === false) return false;
+  const status = typeof d.statusCode === "number" ? d.statusCode : undefined;
+  if (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429) {
+    return false;
+  }
+  return true;
 }
 
 // ─── session.status ───────────────────────────────────────────────────────────

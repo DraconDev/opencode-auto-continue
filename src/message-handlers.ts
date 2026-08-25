@@ -12,6 +12,7 @@ import {
   updateProgress,
 } from "./shared.js";
 import { containsDangerousCommand } from "./dangerous-commands.js";
+import { trackSessionModel, resolveSessionModel, withModel } from "./session-model.js";
 import type {
   MessageInfo,
   PluginEvent,
@@ -55,6 +56,9 @@ export async function handleMessageUpdated(
       s.lastContinueAt = 0;
       s.lastOutputAt = Date.now();
       s.lastToolExecutionAt = Date.now();
+      // Real user input resets the provider-error streak — a genuine new turn
+      // means the previous error condition has been acknowledged.
+      s.consecutiveProviderErrors = 0;
       nudge.resetNudge(sid);
       log('user message detected, resetting counters:', sid);
 
@@ -74,14 +78,15 @@ export async function handleMessageUpdated(
     }
   }
 
-  // Track assistant message token counts
-  if (info?.role === "assistant" && !isSynthetic && info?.tokens) {
+  // Track assistant message token counts + last-used model (model preservation)
+  if (info?.role === "assistant" && !isSynthetic) {
     const s = getSession(sid);
+    trackSessionModel(s, info);
     const msgTokens = info.tokens;
-    const totalMsgTokens = (msgTokens.input || 0) + (msgTokens.output || 0) + (msgTokens.reasoning || 0);
+    const totalMsgTokens = (msgTokens?.input || 0) + (msgTokens?.output || 0) + (msgTokens?.reasoning || 0);
     if (totalMsgTokens > 0) {
       s.estimatedTokens += totalMsgTokens;
-      log('assistant message tokens:', totalMsgTokens, 'input:', msgTokens.input, 'output:', msgTokens.output, 'reasoning:', msgTokens.reasoning, 'session:', sid);
+      log('assistant message tokens:', totalMsgTokens, 'input:', msgTokens?.input, 'output:', msgTokens?.output, 'reasoning:', msgTokens?.reasoning, 'session:', sid);
     }
   }
 
@@ -128,6 +133,9 @@ export async function handleMessagePartUpdated(
       sessionMonitor.touchSession(sid);
       s.attempts = 0;
       s.userCancelled = false;
+      // Real model output means the upstream provider is healthy again — clear
+      // the provider-error streak so a later genuine error can retry.
+      s.consecutiveProviderErrors = 0;
     }
 
     s.lastStallPartType = partType || "unknown";
@@ -174,17 +182,18 @@ export async function handleMessagePartUpdated(
               path: { id: sid },
               query: { directory: input.directory || "" },
             }).catch((ae: any) => log('dangerous command abort failed:', ae));
-            input.client.session.prompt({
-              path: { id: sid },
-              query: { directory: input.directory || "" },
-              body: {
-                parts: [{
-                  type: "text",
-                  text: `The previous command was blocked by the dangerous command policy. Do not attempt to run it again.`,
-                  synthetic: true,
-                }],
-              },
-            }).catch((pe: any) => log('dangerous command prompt failed:', pe));
+            const dParts = [{
+              type: "text" as const,
+              text: `The previous command was blocked by the dangerous command policy. Do not attempt to run it again.`,
+              synthetic: true,
+            }];
+            const sendDangerPrompt = (model: { providerID: string; modelID: string } | undefined) =>
+              input.client.session.prompt({
+                path: { id: sid },
+                query: { directory: input.directory || "" },
+                body: withModel(model, dParts),
+              }).catch((pe: any) => log('dangerous command prompt failed:', pe));
+            void resolveSessionModel(sid, input, s, log).then(sendDangerPrompt).catch(() => sendDangerPrompt(undefined));
           }
         }
       } else {
