@@ -108,6 +108,10 @@ export interface MessageInfo {
   id: string;
   sessionID: string;
   role: "user" | "assistant" | "system";
+  /** Provider ID on assistant messages (e.g. "opencode") — used for model preservation */
+  providerID?: string;
+  /** Model ID on assistant messages — used for model preservation */
+  modelID?: string;
   tokens?: {
     input?: number;
     output?: number;
