@@ -125,9 +125,6 @@ See [`todo.md`](./todo.md) for the full development roadmap, including completed
 
 ## License
 
-This project is dual-licensed:
-
-- **AGPL-3.0-only** — See [LICENSE](LICENSE) for the full text. This is the default license for open source use.
-- **Commercial License** — For organizations that prefer not to comply with AGPLv3's source disclosure requirements. See [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) for details.
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for the full text.
 
 By contributing to this project, you agree to the terms in [CLA.md](CLA.md).
