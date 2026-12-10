@@ -12,7 +12,7 @@
     "abort",
     "continue"
   ],
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "author": "dracon",
   "homepage": "https://github.com/DraconDev/opencode-auto-continue",
   "repository": {
