@@ -128,3 +128,7 @@ See [`todo.md`](./todo.md) for the full development roadmap, including completed
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for the full text.
 
 By contributing to this project, you agree to the terms in [CLA.md](CLA.md).
+
+---
+
+More open-source tools by Dracon: [dracon.uk](https://dracon.uk)
